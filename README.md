@@ -19,32 +19,59 @@ The server wraps the Stape REST API. Full endpoint reference:
 - EU: https://api.app.eu.stape.io/api/doc
 
 ## Prerequisites
-- Node.js (v20 or higher)
+- A Stape account
+- Node.js (v20 or higher), only if you connect through `mcp-remote`
 
 ## Installation
 
-The Stape MCP Server is a remote, HTTP-based MCP endpoint at `https://mcp.stape.io/mcp`. Clients that speak HTTP directly (Claude Code, VS Code, Copilot CLI, Cursor, Antigravity, Lovable, and Claude Desktop's custom connectors where request headers are available) connect to it as is; stdio-only clients reach it through [`mcp-remote`](https://github.com/geelen/mcp-remote#readme), a small bridge to remote HTTP MCP servers.
+The Stape MCP Server is a remote MCP endpoint over Streamable HTTP. Use the URL of the region your Stape account is in:
 
-> A legacy `/sse` endpoint also exists for backward compatibility with older SSE-based MCP clients. It isn't part of any config below — use `/mcp` for new integrations.
+| Your account            | Server URL                    |
+| ----------------------- | ----------------------------- |
+| Global (`app.stape.io`) | `https://mcp.stape.io/mcp`    |
+| EU (`app.eu.stape.io`)  | `https://mcp.eu.stape.io/mcp` |
 
-Get a Stape API key from your Stape account and use it instead of `${your_stape_api_key}` below ([learn how](https://stape.io/helpdesk/documentation/stape-api#how-to-use-stape-api)). Restart the client after changing its config.
+The configs below use the Global URL. For an EU account, replace it with the EU one and change nothing else. If you set up an EU account before the EU server existed, see [EU Endpoint Support](#eu-endpoint-support).
 
-Using the Stape EU environment? Each client below ends with the one change EU accounts need — see [EU Endpoint Support](#eu-endpoint-support) for why.
+There are two ways to connect:
 
-### Claude Desktop
+- **Sign in with your Stape account.** Add the URL, and the client opens the Stape login page in your browser. You need no key.
+- **API key.** Create a key in your Stape account ([learn how](https://stape.io/helpdesk/documentation/api-keys)) and use it instead of `${your_stape_api_key}` below.
+
+| Client                                                            | Sign in | API key |
+| ----------------------------------------------------------------- | ------- | ------- |
+| [Claude](#claude) (claude.ai, Desktop)                            | Yes     | Yes     |
+| [Claude Code](#claude-code)                                       | Yes     | Yes     |
+| [VS Code](#vs-code), [GitHub Copilot](#github-copilot) in VS Code | Yes     | Yes     |
+| [ChatGPT](#chatgpt)                                               | Yes     | No      |
+| [Antigravity](#antigravity)                                       | Yes     | Yes     |
+| [Cursor](#cursor)                                                 | No      | Yes     |
+| [Copilot CLI](#copilot-cli)                                       | No      | Yes     |
+| [Lovable](#lovable)                                               | No      | Yes     |
+
+Sign-in needs a client that supports [Client ID Metadata Documents](https://modelcontextprotocol.io/specification/latest/basic/authorization/client-registration). The Stape login server does not support dynamic client registration, so clients that rely on it use an API key.
+
+A signed-in connection can do what an API key can, except create or delete API keys.
+
+### Claude
 
 <details>
 <summary>⬇️ Click to expand ⬇️</summary>
 
-**Custom connector (HTTP direct).** If your **Add custom connector** dialog has a **Request headers** section (in beta, [not available to every organization yet](https://claude.com/docs/connectors/custom/add-unlisted#authenticate-with-request-headers)):
+A custom connector works on claude.ai and in Claude Desktop.
 
-1. Go to **Customize → Connectors → Add custom connector**. On Team and Enterprise plans, an Owner adds it under **Organization settings → Connectors** instead, and every member then uses the key the Owner entered: everyone in the organization acts as that one Stape account, including its write and delete tools, so only do this when that's intended.
-2. Set the URL to `https://mcp.stape.io/mcp` and **Authentication** to **No sign-in**.
-3. Under **Request headers**, add `authorization` with your Stape API key as the value, mark it **Required**, and select **Add**.
+**Sign in**
 
-The connector also works on claude.ai. EU accounts use `https://mcp.stape.io/mcp?region=eu` as the URL.
+1. Open **Connectors**, select **Add**, then **Add custom connector**. On Team and Enterprise plans, an Owner adds it under **Organization settings → Connectors**.
+2. Enter `https://mcp.stape.io/mcp` and select **Continue**.
+3. Keep the sign-in settings Claude suggests. If it asks for an OAuth client, choose **Claude's OAuth client (CIMD)**. Select **Add**.
+4. Select **Connect** and sign in with your Stape account. On Team and Enterprise plans, each member does this and works in their own Stape account.
 
-**`mcp-remote`.** Without **Request headers**, add this to your `claude_desktop_config.json` (Settings → Developer → Edit Config):
+**API key**
+
+In step 3, choose **API key** instead, paste your Stape API key and set **Send as** to **Authorization (no prefix)**. On Team and Enterprise plans, every member then uses the key the Owner entered: everyone in the organization acts as that one Stape account, including its write and delete tools, so only do this when that's intended.
+
+If you don't see the **API key** option, connect Claude Desktop through [`mcp-remote`](https://github.com/geelen/mcp-remote#readme), which needs [Node.js](#prerequisites). Add this to your `claude_desktop_config.json` (Settings → Developer → Edit Config) and restart Claude:
 
 ```json
 {
@@ -63,7 +90,7 @@ The connector also works on claude.ai. EU accounts use `https://mcp.stape.io/mcp
 }
 ```
 
-EU accounts: add `"--header", "X-Stape-Region: EU"` to `args`.
+EU accounts: use `https://mcp.eu.stape.io/mcp` as the URL.
 
 </details>
 
@@ -72,14 +99,28 @@ EU accounts: add `"--header", "X-Stape-Region: EU"` to `args`.
 <details>
 <summary>⬇️ Click to expand ⬇️</summary>
 
+**Sign in**
+
+```bash
+claude mcp add --transport http stape-mcp-server https://mcp.stape.io/mcp
+```
+
+```bash
+claude mcp login stape-mcp-server
+```
+
+The second command opens the Stape login page. You can also sign in from `/mcp` inside Claude Code.
+
+**API key**
+
 ```bash
 claude mcp add --transport http stape-mcp-server https://mcp.stape.io/mcp \
   --header "Authorization: ${your_stape_api_key}"
 ```
 
-This adds the server to the current project only. Add `--scope user` to use it in every project, or `--scope project` to write it to the project's `.mcp.json` (avoid that one if the file is committed, since it holds your key). Run `claude mcp list` or `/mcp` inside Claude Code to confirm it connected.
+`claude mcp add` adds the server to the current project only. Add `--scope user` to use it in every project, or `--scope project` to write it to the project's `.mcp.json` (with an API key, avoid that one if the file is committed, since it holds your key). Run `claude mcp list` or `/mcp` inside Claude Code to confirm it connected.
 
-EU accounts: add `--header "X-Stape-Region: EU"`.
+EU accounts: use `https://mcp.eu.stape.io/mcp` as the URL.
 
 </details>
 
@@ -88,7 +129,24 @@ EU accounts: add `--header "X-Stape-Region: EU"`.
 <details>
 <summary>⬇️ Click to expand ⬇️</summary>
 
-VS Code's MCP client supports HTTP servers natively, no `mcp-remote` needed. Add this to `.vscode/mcp.json` (this workspace) or to the file **MCP: Open User Configuration** opens (every workspace). VS Code asks for the API key the first time the server starts and stores it, so the key never lands in the file:
+**Sign in**
+
+Add this to `.vscode/mcp.json` (this workspace) or to the file **MCP: Open User Configuration** opens (every workspace). VS Code asks you to sign in when the server starts:
+
+```json
+{
+  "servers": {
+    "stape-mcp-server": {
+      "type": "http",
+      "url": "https://mcp.stape.io/mcp"
+    }
+  }
+}
+```
+
+**API key**
+
+VS Code asks for the API key the first time the server starts and stores it, so the key never lands in the file:
 
 ```json
 {
@@ -112,23 +170,7 @@ VS Code's MCP client supports HTTP servers natively, no `mcp-remote` needed. Add
 }
 ```
 
-EU accounts: add `"X-Stape-Region": "EU"` to `headers`.
-
-</details>
-
-### Copilot CLI
-
-<details>
-<summary>⬇️ Click to expand ⬇️</summary>
-
-```bash
-copilot mcp add --transport http stape-mcp-server https://mcp.stape.io/mcp \
-  --header "Authorization: ${your_stape_api_key}"
-```
-
-This writes the server entry into `~/.copilot/mcp-config.json`, and it's available right away. Run `copilot mcp get stape-mcp-server` to confirm it connected. Inside an interactive session, `/mcp add` does the same through a form. See [GitHub's docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers#using-the-copilot-mcp-add-subcommand) for more.
-
-EU accounts: add `--header "X-Stape-Region: EU"`.
+EU accounts: use `https://mcp.eu.stape.io/mcp` as the URL.
 
 </details>
 
@@ -137,7 +179,66 @@ EU accounts: add `--header "X-Stape-Region: EU"`.
 <details>
 <summary>⬇️ Click to expand ⬇️</summary>
 
-GitHub Copilot Chat in VS Code uses VS Code's own MCP client, so it reads the same `.vscode/mcp.json` file — see [VS Code](#vs-code) above, including its EU change. No separate configuration is needed.
+GitHub Copilot Chat in VS Code uses VS Code's own MCP client, so it reads the same `.vscode/mcp.json` file. See [VS Code](#vs-code) above. No separate configuration is needed.
+
+</details>
+
+### ChatGPT
+
+<details>
+<summary>⬇️ Click to expand ⬇️</summary>
+
+**Sign in**
+
+1. Go to [chatgpt.com/plugins](https://chatgpt.com/plugins), select **+**, then **Add custom MCP server**.
+2. Enter a name, and `https://mcp.stape.io/mcp` as the **Server URL**.
+3. Choose **OAuth** as the authentication.
+4. Review the warning, select **I understand and want to continue**, then **Create as a plugin**.
+5. Install the plugin and sign in with your Stape account.
+
+ChatGPT can't send an API key to a custom MCP server. See [OpenAI's docs](https://developers.openai.com/api/docs/guides/custom-mcp-server) for more.
+
+EU accounts: use `https://mcp.eu.stape.io/mcp` as the URL.
+
+</details>
+
+### Antigravity
+
+<details>
+<summary>⬇️ Click to expand ⬇️</summary>
+
+Add the server to `~/.gemini/config/mcp_config.json`, which the Antigravity editor and CLI share.
+
+**Sign in**
+
+```json
+{
+  "mcpServers": {
+    "stape-mcp-server": {
+      "serverUrl": "https://mcp.stape.io/mcp"
+    }
+  }
+}
+```
+
+In the editor, open **Plugins → Installed**, select **Authenticate** next to the server, sign in, then copy the code from the browser and paste it into **Enter authorization code**. In the CLI, run `/mcp`, select the server and choose **Authenticate**.
+
+**API key**
+
+```json
+{
+  "mcpServers": {
+    "stape-mcp-server": {
+      "serverUrl": "https://mcp.stape.io/mcp",
+      "headers": {
+        "Authorization": "${your_stape_api_key}"
+      }
+    }
+  }
+}
+```
+
+EU accounts: use `https://mcp.eu.stape.io/mcp` as the URL.
 
 </details>
 
@@ -146,7 +247,9 @@ GitHub Copilot Chat in VS Code uses VS Code's own MCP client, so it reads the sa
 <details>
 <summary>⬇️ Click to expand ⬇️</summary>
 
-Cursor speaks HTTP directly too, no `mcp-remote` needed. Add this to `.cursor/mcp.json` (this project) or `~/.cursor/mcp.json` (every project):
+Cursor can't sign in to the Stape MCP Server yet, because it [doesn't support Client ID Metadata Documents](https://forum.cursor.com/t/mcp-oauth-cimd-support-plans-and-timelines/148096). Use an API key.
+
+Add this to `.cursor/mcp.json` (this project) or `~/.cursor/mcp.json` (every project):
 
 ```json
 {
@@ -163,40 +266,25 @@ Cursor speaks HTTP directly too, no `mcp-remote` needed. Add this to `.cursor/mc
 
 To keep the key out of the file, set `"Authorization": "${env:STAPE_API_KEY}"` and export `STAPE_API_KEY` in your shell profile. Manage the server from **Customize** in Cursor's sidebar.
 
-EU accounts: add `"X-Stape-Region": "EU"` to `headers`.
+EU accounts: use `https://mcp.eu.stape.io/mcp` as the URL.
 
 </details>
 
-### Antigravity
+### Copilot CLI
 
 <details>
 <summary>⬇️ Click to expand ⬇️</summary>
 
-Antigravity also speaks HTTP directly, using `serverUrl` instead of `url`. Add this to `~/.gemini/config/mcp_config.json`, which the Antigravity editor and CLI share. In the editor, open it from the agent panel via **… → MCP Servers → Manage MCP Servers → View raw config**:
+Copilot CLI can't sign in to the Stape MCP Server yet. Use an API key:
 
-```json
-{
-  "mcpServers": {
-    "stape-mcp-server": {
-      "serverUrl": "https://mcp.stape.io/mcp",
-      "headers": {
-        "Authorization": "${your_stape_api_key}"
-      }
-    }
-  }
-}
+```bash
+copilot mcp add --transport http stape-mcp-server https://mcp.stape.io/mcp \
+  --header "Authorization: ${your_stape_api_key}"
 ```
 
-EU accounts: add `"X-Stape-Region": "EU"` to `headers`.
+This writes the server entry into `~/.copilot/mcp-config.json`, and it's available right away. Run `copilot mcp get stape-mcp-server` to confirm it connected. Inside an interactive session, `/mcp add` does the same through a form. See [GitHub's docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers#using-the-copilot-mcp-add-subcommand) for more.
 
-</details>
-
-### ChatGPT
-
-<details>
-<summary>⬇️ Click to expand ⬇️</summary>
-
-ChatGPT can't connect to the Stape MCP Server yet. Its custom MCP servers (**Plugins → + → Add custom MCP server**) accept only OAuth or no authentication ([OpenAI's docs](https://developers.openai.com/api/docs/guides/custom-mcp-server)), and the Stape MCP Server authenticates with an API key. Use one of the other clients in the meantime.
+EU accounts: use `https://mcp.eu.stape.io/mcp` as the URL.
 
 </details>
 
@@ -205,12 +293,16 @@ ChatGPT can't connect to the Stape MCP Server yet. Its custom MCP servers (**Plu
 <details>
 <summary>⬇️ Click to expand ⬇️</summary>
 
+Use an API key:
+
 1. In Lovable, go to **Connectors**, select **+** in the top right, then choose **MCP server**.
 2. Set **Server name** to `Stape` and **Server URL** to `https://mcp.stape.io/mcp`.
 3. Under authentication, choose **Bearer token or API key** (not the default OAuth) and paste your Stape API key.
 4. Select **Add server**.
 
-Lovable can't send custom headers, so EU accounts use `https://mcp.stape.io/mcp?region=eu` as the server URL instead of the `X-Stape-Region` header. The connection is personal (teammates add their own) and works in the project chat and Chats, not in your published app. See [Lovable's docs](https://docs.lovable.dev/integrations/custom-mcp) for more.
+The connection is personal (teammates add their own) and works in the project chat and Chats, not in your published app. See [Lovable's docs](https://docs.lovable.dev/integrations/custom-mcp) for more.
+
+EU accounts: use `https://mcp.eu.stape.io/mcp` as the URL.
 
 </details>
 
@@ -219,7 +311,13 @@ Lovable can't send custom headers, so EU accounts use `https://mcp.stape.io/mcp?
 <details>
 <summary>⬇️ Click to expand ⬇️</summary>
 
-If your client supports remote HTTP MCP servers with custom headers, point it at `https://mcp.stape.io/mcp` with an `Authorization` header holding your Stape API key, as in the [Cursor](#cursor) config. Otherwise, use `mcp-remote`:
+**Sign in**
+
+Point the client at `https://mcp.stape.io/mcp` with no headers. If it supports remote HTTP MCP servers and Client ID Metadata Documents, it opens the Stape login page.
+
+**API key**
+
+If the client supports custom headers, send an `Authorization` header with your Stape API key, as in the [Cursor](#cursor) config. Otherwise, use [`mcp-remote`](https://github.com/geelen/mcp-remote#readme), a bridge from local clients to remote MCP servers that needs [Node.js](#prerequisites):
 
 ```json
 {
@@ -238,20 +336,17 @@ If your client supports remote HTTP MCP servers with custom headers, point it at
 }
 ```
 
-EU accounts: send the `X-Stape-Region: EU` header (with `mcp-remote`, add `"--header", "X-Stape-Region: EU"` to `args`), or use `https://mcp.stape.io/mcp?region=eu` if the client takes only a URL and a key.
+EU accounts: use `https://mcp.eu.stape.io/mcp` as the URL.
 
 </details>
 
 ## EU Endpoint Support
 
-If your Stape account is on the EU environment, the server needs to know so it calls the EU API. Each client in [Installation](#installation) ends with the change it needs, which is **one** of these:
+EU accounts have their own server, `https://mcp.eu.stape.io/mcp`. It always works with the EU region, for sign-in and for API keys.
 
-| Option | Use it when |
-|---|---|
-| `X-Stape-Region: EU` header | Your client lets you set headers (Claude Desktop with `mcp-remote`, Claude Code, VS Code, Cursor, Antigravity, Copilot CLI) |
-| `?region=eu` on the server URL, i.e. `https://mcp.stape.io/mcp?region=eu` | Your client takes only a URL and a key (Lovable, Claude Desktop custom connectors) |
+> **Deprecated:** the `X-Stape-Region: EU` header and the `?region=eu` parameter on `mcp.stape.io`. They still work with an API key, but not with sign-in. To switch, change the URL to `https://mcp.eu.stape.io/mcp` and remove the header or the parameter. Your API key stays the same.
 
-If both are present, the header wins. Without either, requests go to the global API and an EU API key is rejected with `401 Unauthorized`.
+An EU API key sent to `mcp.stape.io` without them is rejected with `401 Unauthorized`.
 
 ## Available tools
 
